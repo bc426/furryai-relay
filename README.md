@@ -1,34 +1,34 @@
 # furryai-relay
 
-FurryAI 的体验通道中转（Cloudflare Worker）。**默认版本用 Workers AI，不需要任何 API Key。**
+FurryAI 的体验通道中转（Cloudflare Worker）。默认版本 **智谱免费模型做主线、Workers AI 自动兜底**，智谱过载（错误码 1312）或限流时自动切，用户完全无感。
 
-## 一键部署（推荐）
+## 部署步骤
 
-https://deploy.workers.cloudflare.com/?url=https://github.com/bc426/furryai-relay
+1. 智谱开放平台 https://bigmodel.cn → 控制台 → API Keys → 创建，复制出来（形如 `xxxxxxxx.yyyyyyyy`）
+2. 一键部署：https://deploy.workers.cloudflare.com/?url=https://github.com/bc426/furryai-relay
+3. 部署完进这个 Worker → Settings → **Variables and Secrets → Add**：
+   - 类型选 **Secret**，名 `UPSTREAM_KEY`，值粘贴智谱 Key
+   - （可选）`DAILY_LIMIT=20`
+4. Settings → Bindings → 确认有 **Workers AI**，变量名 `AI`（一键部署会自动建；没有就手动加一条，这是兜底线）
+5. 打开 `https://<子域>.workers.dev/`，应看到 `primary` 是 glm-4.7-flash、`fallback` 是 @cf/zai-org/glm-4.7-flash
 
-`wrangler.toml` 已经把 `main` 指向 `worker-ai.js`，并声明了 `[ai] binding = "AI"`，所以点完部署、账号里自动就有模型权限，什么都不用填。
+## 两条线路
 
-## 手动部署（在 Dashboard 里粘代码）
+| 线路 | 模型 | 花费 | 需要什么 |
+|---|---|---|---|
+| 主 | `glm-4.7-flash`（智谱官方 API） | 输入输出 0 元 | UPSTREAM_KEY |
+| 兜底 | `@cf/zai-org/glm-4.7-flash`（Workers AI） | 每天 10,000 Neurons 免费 | AI 绑定 |
 
-1. Workers & Pages → Create Worker → Deploy 一个空 Worker
-2. Edit code → 全选删掉 → 粘 `worker-ai.js` → Deploy
-3. Settings → Bindings → Add → **Workers AI**，变量名必须写 `AI`
-4. （可选）Variables 里加 `DAILY_LIMIT=20`；想要硬限额再建个 KV，绑定名 `QUOTA`
-5. 打开 `https://<你的子域>.workers.dev/`，看到 `"backend":"workers-ai"` 就通了
-
-## 模型
-
-默认 `@cf/zai-org/glm-4.7-flash`（131K 上下文，价格 $0.0605 / $0.40 每百万 token）。
-换模型只改变量 `MODEL`，例如 `@cf/qwen/qwen3.8-27b`、`@cf/openai/gpt-oss-120b`、`@cf/deepseek/deepseek-v4.1-flash-1214`（具体 ID 以 Cloudflare 模型页为准）。
-
-## 额度
-
-Workers AI 免费每天 10,000 Neurons（00:00 UTC 重置）。默认每设备每天 20 条，配合 KV 计数，防被爬。
+主线路失败时自动重试一次（间隔 1.2 秒），仍失败就切兜底，响应头 `X-Backend` 会写 `zhipu` 或 `workers-ai`。
 
 ## 接口
 
-- `GET /` 或 `/health` → `{ok, service, model, limit, backend}`
-- `POST /v1/chat/completions`（OpenAI 格式，支持 `stream:true`；请求头带 `x-device`）
-- 响应头带 `X-Quota-Limit` / `X-Quota-Used` / `X-Backend`
+- `GET /` 或 `/health` → 线路概况
+- `POST /v1/chat/completions`（OpenAI 格式，支持 `stream:true`，请求头 `x-device` 传设备号）
+- 响应头：`X-Quota-Limit` / `X-Quota-Used` / `X-Backend` / `X-Model`
 
-`worker.js` 是旧的外部 Key 版（智谱/硅基流动等），留着备用：填 `UPSTREAM_KEY` + `UPSTREAM_BASE` 即可；`worker-ai.js` 里也内置了这条备线路，Workers AI 挂掉或有 Key 时会自动切。
+## 其他文件
+
+- `worker-ai.js`：纯 Workers AI 版，一个 Key 都不用。想彻底不碰智谱就把它设成 `main`。
+- `worker.js`：就是当前默认版本（智谱 + 兜底）。
+- `node-server.js`：本地 Node 18+ 跑同一套逻辑，用来联调。

@@ -1,16 +1,19 @@
 name = "furryai-relay"
-main = "worker-ai.js"
+main = "worker.js"
 compatibility_date = "2026-12-01"
 
-# Workers AI 绑定：不用任何 API Key 就能调模型
+# 主线路：智谱（Key 用 Secret，不要写在这里）
+[vars]
+UPSTREAM_BASE = "https://open.bigmodel.cn/api/paas/v4"
+UPSTREAM_MODEL = "glm-4.7-flash"
+DAILY_LIMIT = "20"
+MODEL = "@cf/zai-org/glm-4.7-flash"
+
+# 兜底线路：Workers AI，不需要 Key
 [ai]
 binding = "AI"
 
-[vars]
-MODEL = "@cf/zai-org/glm-4.7-flash"
-DAILY_LIMIT = "20"
-
-# 想要「每设备每天 N 条」的限额，就建一个 KV 命名空间，把 id 填到下面，然后解开注释
+# 想启用「每设备每天 N 条」，建个 KV 命名空间把 id 填进来，再解开注释
 # [[kv_namespaces]]
 # binding = "QUOTA"
 # id = "在这里填 KV 命名空间 ID"
